@@ -128,19 +128,34 @@ tbl <- tibble::enframe(unlist(unlist(List(counts))),
 
 ## Subset dataset for checking raw counts without any smoothing.
 df_genes <- tbl %>%
-  filter(direction == "sense") %>%
+  filter(dataset == "AS",
+         # x_position >= 30,
+         # x_position <= 100,
+         x_position >= 0,
+         x_position <= 250,
+         direction == "sense") %>%
   group_by(gene) %>%
   summarize(total_max = max(total)) %>%
-  top_n(n = 50, wt = total_max) %>%
+  top_n(n = 100, wt = total_max) %>%
   arrange(desc(total_max))
 df <- tbl %>% filter(gene %in% df_genes$gene)
+
+## Reverse red and blue colors for sense and antisense.
+##
+## See https://stackoverflow.com/a/8197703
+gg_color_hue <- function(n) {
+  hues = seq(15, 375, length = n + 1)
+  hcl(h = hues, l = 65, c = 100)[1:n]
+}
+colors <- gg_color_hue(2)
+names(colors) <- c("sense", "antisense")
 
 ggplot(df, aes(x_position, count, color = direction)) +
     geom_point(alpha = 0.3, size = 0.5) +
     facet_wrap(~ dataset, ncol = 1) +
     ggtitle(sprintf("Scatterplot of highest expressed %d genes (window size %d)",
                     nrow(df_genes), width)) +
-  scale_color_manual(values = c(sense = "red", antisense = "blue"))
+  scale_color_manual(values = colors)
 ```
 
 # Plot quantiles
@@ -170,32 +185,51 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
                     str_flatten(quantile_levels, ", "),
                     format(length(promoters), big.mark = ","),
                     width)) +
-  scale_color_manual(values = c(sense = "red", antisense = "blue"))
+  scale_color_manual(values = colors)
 ```
+
+# Plot heatmap with ggplot
 
 ```{r Plot ggplot heatmap, fig.height = 4}
 im_gamma <- 2
+width_big <- 250
 im <- df %>%
+  ## Increase window size for better looking sort.
+  mutate(x_position_big = ceiling(x_position / width_big)) %>%
+  group_by(dataset, direction, gene, x_position_big) %>%
+  summarize(count = sum(count),
+            x_position = max(x_position_big) * width_big) %>%
   ## Squash sense and antisense strands into 0-1 value for alpha channel.
-  group_by(direction, x_position) %>%
+  group_by(dataset, direction, x_position) %>%
   mutate(alpha = ifelse(direction == "sense",
                         count / max(count),
                         count / min(count))) %>%
   ungroup() %>%
   ## Increase gamma.
   mutate(alpha = alpha ^ (1 / im_gamma)) %>%
-  arrange(desc(total)) %>%
+  arrange(desc(count)) %>%
+  ## Convert gene to a factor to sort by highly expressed gene first.
   mutate(gene = factor(gene, levels = df_genes$gene)) %>%
   mutate(y_position = group_indices(., gene)) %>%
+  ## Nudge x and y levels for better visual separation.
+  # mutate(y_position = ifelse(direction == "sense",
+  #                            y_position + 0.25,
+  #                            y_position - 0.25)) %>%
   filter(count != 0)
-ggplot(im, aes(x_position, y_position, alpha = alpha, fill = direction)) +
+ggplot(filter(im, direction == "sense"),
+       aes(x_position, y_position, alpha = alpha, fill = direction)) +
   facet_wrap(~ dataset) +
   geom_raster() +
-  scale_fill_manual(values = c(sense = "red", antisense = "blue"))
+  scale_color_manual(values = colors) +
+  scale_y_reverse()
 ```
+
+# Plot heatmap with EBimage
 
 ```{r Plot image heatmap}
 suppressPackageStartupMessages({
   library(EBImage)
 })
+
+
 ```

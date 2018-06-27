@@ -12,7 +12,9 @@ vignette: >
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
-  comment = "#>"
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 10
 )
 ```
 
@@ -59,10 +61,12 @@ prefix <- "/share/Luke/alignments/bam"
 files_bam <- Sys.glob(file.path(prefix,
                                 c("AS*rep_DmHg_sorted.bam",
                                   "HeLa-*-M0-20180423-pool_DmHg_sorted.bam")))
+genes_unstranded <- genes
+strand(genes_unstranded) <- "*"
 ## Subset seqlevels as workaround for error "seqlevels(param) not in
 ## BAM header: seqlevels: ‘chrY’"
-seqlevels(genes) <- seqlevelsInUse(genes)
-bams <- BamViews(files_bam, bamRanges = genes)
+seqlevels(genes_unstranded) <- seqlevelsInUse(genes_unstranded)
+bams <- BamViews(files_bam, bamRanges = genes_unstranded)
 
 cache(reads <- {
     reads <- readGAlignments(bams)
@@ -83,46 +87,84 @@ windows <- tile(promoters, width = width)
 nwindows <- length(windows[[1]])
 names(windows) <- names(promoters)
 
-## TODO: calculate antisense counts in addition to sense counts.
-counts <- lapply(reads,
-                 function(reads)
-                     relist(countOverlaps(unlist(windows, use.names = FALSE),
-                                          reads), windows))
+get_counts <- function(sense = TRUE) {
+    gr <- windows
+    if (! sense) {
+        gr <- invertStrand(gr)
+    }
+    lapply(reads,
+           function(reads)
+             relist(countOverlaps(unlist(gr, use.names = FALSE),
+                                  reads), gr))
+}
+counts_sense <- get_counts(sense = TRUE)
+counts_antisense <- get_counts(sense = FALSE)
+counts <- c(counts_sense, counts_antisense)
+names(counts) <- str_c(names(counts), "_",
+                       rep(c("sense", "antisense"),
+                           each = length(counts_sense)))
 ```
 
-# Plot profiles
+# Plot raw counts
 
 ```{r Plot profiles}
 tbl <- tibble::enframe(unlist(unlist(List(counts))),
-                       name = "dataset.gene",
+                       name = "dataset_direction.gene",
                        value = "count") %>%
-    group_by(dataset.gene) %>%
-    mutate(x_position = row_number(),
-           total = sum(count)) %>%
-    separate(dataset.gene, c("dataset", "gene"), extra = "merge") %>%
+    group_by(dataset_direction.gene) %>%
+    mutate(x_position = row_number()) %>%
+    separate(dataset_direction.gene,
+             c("dataset", "direction", "gene"),
+             extra = "merge") %>%
+    mutate(count = ifelse(direction == "antisense", -count, count)) %>%
     # Reverse x_position for negative strand genes.
     mutate(x_position = ifelse(strand(genes[gene]) == "-",
                                nwindows + 1 - x_position,
                                x_position)) %>%
-    mutate(x_position = x_position * width - upstream)
+    mutate(x_position = x_position * width - upstream) %>%
+    group_by(dataset, gene, direction) %>%
+    mutate(total = sum(count)) %>%
+    ungroup()
 
-## Subset dataset for testing.
+## Subset dataset for checking raw counts without any smoothing.
 df_genes <- tbl %>%
-  dplyr::select(dataset, gene, total) %>%
-  unique() %>%
-  group_by(dataset) %>%
-  top_n(50, wt = total)
-df <- inner_join(df_genes, tbl, by = c("dataset", "gene"))
+  filter(direction == "sense") %>%
+  group_by(gene) %>%
+  summarize(total_max = max(total)) %>%
+  top_n(n = 50, wt = total_max)
+df <- tbl %>% filter(gene %in% df_genes$gene)
 
-ggplot(df, aes(x_position, count)) +
-    stat_summary(geom = "ribbon",
-                 alpha = 0.3,
-                 fun.ymin = function(x) quantile(x, 0.6),
-                 fun.ymax = function(x) quantile(x, 0.9)) +
-    geom_quantile(quantiles = 0.8, method = "rqss", lambda = 0.1) +
-    # geom_point(alpha = 0.2) +
+ggplot(df, aes(x_position, count, color = direction)) +
+    geom_point(alpha = 0.3, size = 0.5) +
     facet_wrap(~ dataset, ncol = 1) +
-    ggtitle(sprintf("Window size %d (genes = %s)",
-                    width,
-                    format(length(unique(df$gene)), big.mark = ",")))
+    ggtitle(sprintf("Scatterplot of highest expressed %d genes (window size %d)",
+                    nrow(df_genes), width))
+```
+
+# Plot quantiles
+
+```{r}
+quantile_levels <- c(0.75, 0.85, 0.95)
+stopifnot(length(quantile_levels) == 3)
+
+quantiles <- tbl %>%
+  dplyr::select(-total, -gene) %>%
+  # Quantiles needs all values to be positive.
+  mutate(count = abs(count)) %>%
+  group_by(dataset, direction, x_position) %>%
+  do(data.frame(stats::quantile(.$count, quantile_levels))) %>%
+  dplyr::rename(count_quantile = stats..quantile...count..quantile_levels.) %>%
+  mutate(quantile = str_c("q_", c("min", "mid", "max")[row_number()]),
+         count_quantile = ifelse(direction == "antisense",
+                                 -count_quantile, count_quantile)) %>%
+  spread(quantile, count_quantile)
+
+ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
+    geom_ribbon(aes(color = NULL, ymin = q_min, ymax = q_max), alpha = 0.3) +
+    geom_line(aes(y = q_mid)) +
+    facet_wrap(~ dataset, ncol = 1) +
+    ggtitle(sprintf("Quantiles (%s) of all %s genes (window size %d)",
+                    str_flatten(quantile_levels, ", "),
+                    format(length(promoters), big.mark = ","),
+                    width))
 ```

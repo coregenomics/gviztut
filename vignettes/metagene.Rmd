@@ -97,7 +97,8 @@ tbl <- tibble::enframe(unlist(unlist(List(counts))),
                        name = "dataset.gene",
                        value = "count") %>%
     group_by(dataset.gene) %>%
-    mutate(x_position = row_number()) %>%
+    mutate(x_position = row_number(),
+           total = sum(count)) %>%
     separate(dataset.gene, c("dataset", "gene"), extra = "merge") %>%
     # Reverse x_position for negative strand genes.
     mutate(x_position = ifelse(strand(genes[gene]) == "-",
@@ -107,26 +108,21 @@ tbl <- tibble::enframe(unlist(unlist(List(counts))),
 
 ## Subset dataset for testing.
 df_genes <- tbl %>%
-  dplyr::select(dataset, gene) %>%
+  dplyr::select(dataset, gene, total) %>%
   unique() %>%
   group_by(dataset) %>%
-  top_n(50, wt = gene)
+  top_n(50, wt = total)
 df <- inner_join(df_genes, tbl, by = c("dataset", "gene"))
 
-ggplot(df, aes(x_position, count, color = dataset)) +
-    geom_point(alpha = 0.2) +
+ggplot(df, aes(x_position, count)) +
+    stat_summary(geom = "ribbon",
+                 alpha = 0.3,
+                 fun.ymin = function(x) quantile(x, 0.6),
+                 fun.ymax = function(x) quantile(x, 0.9)) +
+    geom_quantile(quantiles = 0.8, method = "rqss", lambda = 0.1) +
+    # geom_point(alpha = 0.2) +
     facet_wrap(~ dataset, ncol = 1) +
-    #geom_quantile() +
-    #stat_quantile(formula = y ~ splines::bs(x, 6)) +
-    #geom_smooth() +
-    #geom_smooth(method = lm, formula = y ~ poly(x, 3)) +
-    #geom_smooth(method = lm, formula = y ~ splines::bs(x, 3)) +
     ggtitle(sprintf("Window size %d (genes = %s)",
                     width,
                     format(length(unique(df$gene)), big.mark = ",")))
-```
-
-```{r}
-## TODO: cluster metagene plots using dist(..., method = "canberra") and
-## hclust()
 ```

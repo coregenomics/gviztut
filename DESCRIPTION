@@ -1,5 +1,5 @@
 Package: gviztut
-Title: Gviz Tutorial for July 2018 R Bioinformatics Meeting
+Title: Gviz Tutorial for June 2018 R Bioinformatics Meeting
 Version: 0.0.0.9000
 Authors@R: "Pariksheet Nanda <pariksheet.nanda@uconn.edu> [aut,cre]"
 Description: Contains data and vignettes in support of Gviz tutorial.

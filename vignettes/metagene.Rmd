@@ -163,6 +163,7 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
     geom_ribbon(aes(color = NULL, ymin = q_min, ymax = q_max), alpha = 0.3) +
     geom_line(aes(y = q_mid)) +
     facet_wrap(~ dataset, ncol = 1) +
+    # scale_y_log10() +
     ggtitle(sprintf("Quantiles (%s) of all %s genes (window size %d)",
                     str_flatten(quantile_levels, ", "),
                     format(length(promoters), big.mark = ","),

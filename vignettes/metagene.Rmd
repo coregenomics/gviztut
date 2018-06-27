@@ -131,14 +131,16 @@ df_genes <- tbl %>%
   filter(direction == "sense") %>%
   group_by(gene) %>%
   summarize(total_max = max(total)) %>%
-  top_n(n = 50, wt = total_max)
+  top_n(n = 50, wt = total_max) %>%
+  arrange(desc(total_max))
 df <- tbl %>% filter(gene %in% df_genes$gene)
 
 ggplot(df, aes(x_position, count, color = direction)) +
     geom_point(alpha = 0.3, size = 0.5) +
     facet_wrap(~ dataset, ncol = 1) +
     ggtitle(sprintf("Scatterplot of highest expressed %d genes (window size %d)",
-                    nrow(df_genes), width))
+                    nrow(df_genes), width)) +
+  scale_color_manual(values = c(sense = "red", antisense = "blue"))
 ```
 
 # Plot quantiles
@@ -167,5 +169,33 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
     ggtitle(sprintf("Quantiles (%s) of all %s genes (window size %d)",
                     str_flatten(quantile_levels, ", "),
                     format(length(promoters), big.mark = ","),
-                    width))
+                    width)) +
+  scale_color_manual(values = c(sense = "red", antisense = "blue"))
+```
+
+```{r Plot ggplot heatmap, fig.height = 4}
+im_gamma <- 2
+im <- df %>%
+  ## Squash sense and antisense strands into 0-1 value for alpha channel.
+  group_by(direction, x_position) %>%
+  mutate(alpha = ifelse(direction == "sense",
+                        count / max(count),
+                        count / min(count))) %>%
+  ungroup() %>%
+  ## Increase gamma.
+  mutate(alpha = alpha ^ (1 / im_gamma)) %>%
+  arrange(desc(total)) %>%
+  mutate(gene = factor(gene, levels = df_genes$gene)) %>%
+  mutate(y_position = group_indices(., gene)) %>%
+  filter(count != 0)
+ggplot(im, aes(x_position, y_position, alpha = alpha, fill = direction)) +
+  facet_wrap(~ dataset) +
+  geom_raster() +
+  scale_fill_manual(values = c(sense = "red", antisense = "blue"))
+```
+
+```{r Plot image heatmap}
+suppressPackageStartupMessages({
+  library(EBImage)
+})
 ```

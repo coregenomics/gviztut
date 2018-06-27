@@ -10,6 +10,7 @@ LazyData: true
 Suggests:
     Biobase,
     dplyr,
+    EBImage,
     GenomicAlignments,
     GenomicFeatures,
     ggplot2,

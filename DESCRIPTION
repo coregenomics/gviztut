@@ -14,6 +14,7 @@ Suggests:
     GenomicFeatures,
     ggplot2,
     knitr,
+    quantilereg,
     rtracklayer,
     rmarkdown,
     stringr,

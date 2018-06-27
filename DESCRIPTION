@@ -14,10 +14,10 @@ Suggests:
     GenomicFeatures,
     ggplot2,
     knitr,
-    tibble,
     rtracklayer,
     rmarkdown,
     stringr,
+    tibble,
     tidyr
 VignetteBuilder: knitr
 RoxygenNote: 6.0.1

@@ -83,7 +83,7 @@ cache(reads <- {
 ```{r Count reads}
 ## Create windows.
 width <- 10
-windows <- tile(promoters, width = width)
+windows <- GenomicRanges::tile(promoters, width = width)
 nwindows <- length(windows[[1]])
 names(windows) <- names(promoters)
 
@@ -205,31 +205,57 @@ im <- df %>%
                         count / max(count),
                         count / min(count))) %>%
   ungroup() %>%
+  dplyr::select(-x_position_big) %>%
   ## Increase gamma.
   mutate(alpha = alpha ^ (1 / im_gamma)) %>%
   arrange(desc(count)) %>%
   ## Convert gene to a factor to sort by highly expressed gene first.
   mutate(gene = factor(gene, levels = df_genes$gene)) %>%
-  mutate(y_position = group_indices(., gene)) %>%
+  mutate(y_position = group_indices(., gene))
   ## Nudge x and y levels for better visual separation.
   # mutate(y_position = ifelse(direction == "sense",
   #                            y_position + 0.25,
-  #                            y_position - 0.25)) %>%
-  filter(count != 0)
-ggplot(filter(im, direction == "sense"),
+  #                            y_position - 0.25))
+ggplot(im, #im %>% filter(direction == "sense"),
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
   facet_wrap(~ dataset) +
   geom_raster() +
   scale_color_manual(values = colors) +
-  scale_y_reverse()
+  scale_y_reverse() +
+  labs(x = "basepairs", y = "gene") +
+  guides(alpha = FALSE)
 ```
 
 # Plot heatmap with EBimage
 
-```{r Plot image heatmap}
+```{r Plot image heatmap, fig.height = 4}
 suppressPackageStartupMessages({
   library(EBImage)
 })
 
+arr_df <- im %>%
+  dplyr::select(dataset, direction, x_position, y_position, alpha) %>%
+  arrange(dataset, desc(direction), y_position, x_position)
+arr_2ch <- array(arr_df %>% pull(alpha),
+              dim = c(10, 100, 2, 3),
+               dimnames = list(seq(-250, 2000, 250),
+                               1:100,
+                               c("sense", "antisense"),
+                               c("AS", "DMSO", "Flavo")))
+## Insert the green channel by making a copy.
+dimnames <- dimnames(arr_2ch)
+dimnames[[3]] <- c("sense", "blank", "antisense")
+arr <- array(rep(0, length(arr_2ch)) * 3 / 2,
+             dim = dim(arr_2ch) + c(0, 0, 1, 0),
+             dimnames = dimnames)
+arr[, , 1, ] <- arr_2ch[, , 1, ]
+arr[, , 3, ] <- arr_2ch[, , 2, ]
 
+image <- Image(arr, colormode = "Color")
+
+## Interactive
+# display(image)
+
+display(image, method = "raster", all = TRUE, nx = 3,
+        interpolate = FALSE, spacing = 0.05)
 ```

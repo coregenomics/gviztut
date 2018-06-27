@@ -1,0 +1,132 @@
+---
+title: "Plot metagenes"
+author: "Pariksheet Nanda"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Plot metagenes}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+# Get active GENCODE genes using TSS calls
+
+```{r Find active genes}
+suppressPackageStartupMessages({
+    library(ggplot2)
+    library(dplyr)
+    library(tidyr)
+    library(rtracklayer)                # Read in data.
+    library(GenomicFeatures)            # makeTxdb*, genes
+    library(Biobase)                    # cache
+})
+
+## dREG stringent tends to capture TSS sites only.
+dreg <- import("/share/Luke/dreg/TREs/LW_M_all.fastq_dREG.out.bedgraph.gz.bed_dREG_HD_stringent.bed") # nolint
+
+## Get gencode v27 gene because it was made against the hg38 genome.
+cache(gencode <- import("ftp://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_27/gencode.v27.annotation.gff3.gz")) # nolint
+cache(genes_all <- genes(makeTxDbFromGRanges(gencode)))
+
+## Find active genes by overlapping gene start single base with dREG
+## stringent regions.
+genes <- genes_all[promoters(genes_all,
+                             upstream = 0, downstream = 0) %over% dreg]
+## Extract 2500 bp region of the gene for metagene map
+upstream <- 500
+downstream <- 2000
+promoters <- promoters(genes[width(genes) > downstream],
+                       upstream = upstream, downstream = downstream)
+```
+
+# Coverage by overlaps
+
+```{r Import reads}
+suppressPackageStartupMessages({
+    library(GenomicAlignments)
+    library(stringr)
+})
+
+## Link to BAM files.
+prefix <- "/share/Luke/alignments/bam"
+files_bam <- Sys.glob(file.path(prefix,
+                                c("AS*rep_DmHg_sorted.bam",
+                                  "HeLa-*-M0-20180423-pool_DmHg_sorted.bam")))
+## Subset seqlevels as workaround for error "seqlevels(param) not in
+## BAM header: seqlevels: ‘chrY’"
+seqlevels(genes) <- seqlevelsInUse(genes)
+bams <- BamViews(files_bam, bamRanges = genes)
+
+cache(reads <- {
+    reads <- readGAlignments(bams)
+    ## Merge replicates.
+    names(reads) <-
+        names(reads) %>% str_remove("^HeLa-") %>%
+        str_extract("^[^-]+") %>% str_remove("[a,b]$")
+    reads %>% unlist() %>% splitAsList(names(.))
+})
+```
+
+# Count reads in windows
+
+```{r Count reads}
+## Create windows.
+width <- 10
+windows <- tile(promoters, width = width)
+nwindows <- length(windows[[1]])
+names(windows) <- names(promoters)
+
+## TODO: calculate antisense counts in addition to sense counts.
+counts <- lapply(reads,
+                 function(reads)
+                     relist(countOverlaps(unlist(windows, use.names = FALSE),
+                                          reads), windows))
+```
+
+# Plot profiles
+
+```{r Plot profiles}
+tbl <- tibble::enframe(unlist(unlist(List(counts))),
+                       name = "dataset.gene",
+                       value = "count") %>%
+    group_by(dataset.gene) %>%
+    mutate(x_position = row_number()) %>%
+    separate(dataset.gene, c("dataset", "gene"), extra = "merge") %>%
+    # Reverse x_position for negative strand genes.
+    mutate(x_position = ifelse(strand(genes[gene]) == "-",
+                               nwindows + 1 - x_position,
+                               x_position)) %>%
+    mutate(x_position = x_position * width - upstream)
+
+## Subset dataset for testing.
+df_genes <- tbl %>%
+  dplyr::select(dataset, gene) %>%
+  unique() %>%
+  group_by(dataset) %>%
+  top_n(50, wt = gene)
+df <- inner_join(df_genes, tbl, by = c("dataset", "gene"))
+
+ggplot(df, aes(x_position, count, color = dataset)) +
+    geom_point(alpha = 0.2) +
+    facet_wrap(~ dataset, ncol = 1) +
+    #geom_quantile() +
+    #stat_quantile(formula = y ~ splines::bs(x, 6)) +
+    #geom_smooth() +
+    #geom_smooth(method = lm, formula = y ~ poly(x, 3)) +
+    #geom_smooth(method = lm, formula = y ~ splines::bs(x, 3)) +
+    ggtitle(sprintf("Window size %d (genes = %s)",
+                    width,
+                    format(length(unique(df$gene)), big.mark = ",")))
+```
+
+```{r}
+## TODO: cluster metagene plots using dist(..., method = "canberra") and
+## hclust()
+```

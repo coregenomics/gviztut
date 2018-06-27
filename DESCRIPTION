@@ -1,0 +1,23 @@
+Package: gviztut
+Title: Gviz Tutorial for July 2018 R Bioinformatics Meeting
+Version: 0.0.0.9000
+Authors@R: "Pariksheet Nanda <pariksheet.nanda@uconn.edu> [aut,cre]"
+Description: Contains data and vignettes in support of Gviz tutorial.
+Depends: R (>= 3.4.0)
+License: GPL-3
+Encoding: UTF-8
+LazyData: true
+Suggests:
+    Biobase,
+    dplyr,
+    GenomicAlignments,
+    GenomicFeatures,
+    ggplot2,
+    knitr,
+    tibble,
+    rtracklayer,
+    rmarkdown,
+    stringr,
+    tidyr
+VignetteBuilder: knitr
+RoxygenNote: 6.0.1

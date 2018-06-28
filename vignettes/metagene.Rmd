@@ -205,7 +205,6 @@ im <- df %>%
   mutate(alpha = ifelse(direction == "sense",
                         count / max(count),
                         count / min(count))) %>%
-  ungroup() %>%
   dplyr::select(-x_position_big) %>%
   ## Increase gamma.
   mutate(alpha = alpha ^ (1 / im_gamma)) %>%
@@ -213,11 +212,13 @@ im <- df %>%
   ## deviation.
   mutate(alpha = alpha / (mean(alpha) + 2 * sd(alpha))) %>%
   mutate(alpha = ifelse(alpha > 1, 1, alpha)) %>%
+  ungroup() %>%
   ## Convert to factors to sort genes by highly expressed gene first,
   ## and direction by sense strand first.
   mutate(gene = factor(gene, levels = df_genes$gene),
          direction = factor(direction, levels = names(colors))) %>%
   mutate(y_position = group_indices(., gene))
+
 ggplot(im,
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
   facet_wrap(~ direction + dataset, ncol = length(reads),

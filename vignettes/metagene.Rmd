@@ -108,7 +108,7 @@ names(counts) <- str_c(names(counts), "_",
 
 # Plot raw counts
 
-```{r Plot profiles}
+```{r Prepare table}
 tbl <- tibble::enframe(unlist(unlist(List(counts))),
                        name = "dataset_direction.gene",
                        value = "count") %>%
@@ -126,14 +126,14 @@ tbl <- tibble::enframe(unlist(unlist(List(counts))),
     group_by(dataset, gene, direction) %>%
     mutate(total = sum(count)) %>%
     ungroup()
+```
 
+```{r Plot profiles}
 ## Subset dataset for checking raw counts without any smoothing.
 df_genes <- tbl %>%
   filter(dataset == "AS",
-         # x_position >= 30,
-         # x_position <= 100,
-         x_position >= 0,
-         x_position <= 250,
+         x_position >= 30,
+         x_position <= 100,
          direction == "sense") %>%
   group_by(gene) %>%
   summarize(total_max = max(total)) %>%
@@ -192,8 +192,8 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
 # Plot heatmap with ggplot
 
 ```{r Plot ggplot heatmap, fig.height = 8}
-im_gamma <- 2
-width_big <- 250
+im_gamma <- 1
+width_big <- 200
 im <- df %>%
   ## Increase window size for better looking sort.
   mutate(x_position_big = ceiling(x_position / width_big)) %>%
@@ -201,7 +201,7 @@ im <- df %>%
   summarize(count = sum(count),
             x_position = max(x_position_big) * width_big) %>%
   ## Squash sense and antisense strands into 0-1 value for alpha channel.
-  group_by(dataset, direction, x_position) %>%
+  group_by(direction) %>%
   mutate(alpha = ifelse(direction == "sense",
                         count / max(count),
                         count / min(count))) %>%
@@ -209,7 +209,10 @@ im <- df %>%
   dplyr::select(-x_position_big) %>%
   ## Increase gamma.
   mutate(alpha = alpha ^ (1 / im_gamma)) %>%
-  arrange(desc(count)) %>%
+  ## Control for outliers by clipping to a multiple of the standard
+  ## deviation.
+  mutate(alpha = alpha / (mean(alpha) + 2 * sd(alpha))) %>%
+  mutate(alpha = ifelse(alpha > 1, 1, alpha)) %>%
   ## Convert to factors to sort genes by highly expressed gene first,
   ## and direction by sense strand first.
   mutate(gene = factor(gene, levels = df_genes$gene),
@@ -225,6 +228,15 @@ ggplot(im,
   scale_y_reverse() +
   labs(x = "basepairs", y = "gene") +
   guides(alpha = FALSE) +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1))
+```
+
+```{r Plot count distributions, fig.height = 4}
+ggplot(im %>% dplyr::rename(count_normalized = alpha),
+       aes(x = count_normalized, fill = direction)) +
+  scale_fill_manual(values = colors, breaks = names(colors)) +
+  facet_wrap(~ direction + dataset, ncol = length(reads)) +
+  geom_histogram() +
   theme(axis.text.x = element_text(angle = 90, hjust = 1))
 ```
 

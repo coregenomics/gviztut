@@ -1,0 +1,3 @@
+Install vignettes using:
+
+devtools::install(dependencies = TRUE, repos = BiocInstaller::biocinstallRepos())

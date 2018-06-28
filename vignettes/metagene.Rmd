@@ -250,13 +250,16 @@ suppressPackageStartupMessages({
 
 arr_df <- im %>%
   dplyr::select(dataset, direction, x_position, y_position, alpha) %>%
-  arrange(dataset, desc(direction), y_position, x_position)
+  arrange(dataset, direction, y_position, x_position)
 arr_2ch <- array(arr_df %>% pull(alpha),
-               dim = c(10, 100, length(colors), length(reads)),
-               dimnames = list(seq(-250, 2000, 250),
-                               1:100,
-                               c("sense", "antisense"),
-                               c("AS", "DMSO", "Flavo", "M0")))
+               dim = c(length(unique(im$x_position)),
+                       length(unique(im$y_position)),
+                       length(colors),
+                       length(reads)),
+               dimnames = list(sort(unique(im$x_position)),
+                               sort(unique(im$y_position)),
+                               names(colors),
+                               names(reads)))
 ## Insert the green channel by making a copy.
 dimnames <- dimnames(arr_2ch)
 dimnames[[3]] <- c("sense", "blank", "antisense")

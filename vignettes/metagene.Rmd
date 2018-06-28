@@ -155,7 +155,7 @@ ggplot(df, aes(x_position, count, color = direction)) +
     facet_wrap(~ dataset, ncol = 1) +
     ggtitle(sprintf("Scatterplot of highest expressed %d genes (window size %d)",
                     nrow(df_genes), width)) +
-  scale_color_manual(values = colors)
+  scale_color_manual(values = colors, breaks = names(colors))
 ```
 
 # Plot quantiles
@@ -185,7 +185,7 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
                     str_flatten(quantile_levels, ", "),
                     format(length(promoters), big.mark = ","),
                     width)) +
-  scale_color_manual(values = colors)
+  scale_color_manual(values = colors, breaks = names(colors))
 ```
 
 # Plot heatmap with ggplot
@@ -216,11 +216,11 @@ im <- df %>%
   # mutate(y_position = ifelse(direction == "sense",
   #                            y_position + 0.25,
   #                            y_position - 0.25))
-ggplot(im, #im %>% filter(direction == "sense"),
+ggplot(im %>% filter(direction == "sense"),
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
   facet_wrap(~ dataset) +
   geom_raster() +
-  scale_color_manual(values = colors) +
+  scale_fill_manual(values = colors, breaks = names(colors)) +
   scale_y_reverse() +
   labs(x = "basepairs", y = "gene") +
   guides(alpha = FALSE)

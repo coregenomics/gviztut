@@ -128,19 +128,20 @@ tbl <- tibble::enframe(unlist(unlist(List(counts))),
     ungroup()
 ```
 
-```{r Plot profiles}
+```{r Prepare df}
 ## Subset dataset for checking raw counts without any smoothing.
 df_genes <- tbl %>%
   filter(dataset == "AS",
-         x_position >= 30,
-         x_position <= 100,
+         x_position >= 0,
+         x_position <= 50,
          direction == "sense") %>%
   group_by(gene) %>%
-  summarize(total_max = max(total)) %>%
-  top_n(n = 100, wt = total_max) %>%
+  summarize(total_max = max(count)) %>%
+  top_n(n = 1000, wt = total_max) %>%
   arrange(desc(total_max))
 df <- tbl %>% filter(gene %in% df_genes$gene)
-
+```
+```{r Plot profiles}
 ## Reverse red and blue colors for sense and antisense.
 ##
 ## See https://stackoverflow.com/a/8197703
@@ -177,11 +178,11 @@ quantiles <- tbl %>%
                                  -count_quantile, count_quantile)) %>%
   spread(quantile, count_quantile)
 
-ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
+ggplot(quantiles, aes(x_position, color = direction, group = direction)) +
     geom_ribbon(aes(color = NULL, ymin = q_min, ymax = q_max), alpha = 0.3) +
     geom_line(aes(y = q_mid)) +
     facet_wrap(~ dataset, ncol = 1) +
-    # scale_y_log10() +
+    scale_y_log10() +
     ggtitle(sprintf("Quantiles (%s) of all %s genes (window size %d)",
                     str_flatten(quantile_levels, ", "),
                     format(length(promoters), big.mark = ","),
@@ -193,7 +194,7 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
 
 ```{r Plot ggplot heatmap, fig.height = 8}
 im_gamma <- 1
-width_big <- 200
+width_big <- 30
 im <- df %>%
   ## Increase window size for better looking sort.
   mutate(x_position_big = ceiling(x_position / width_big)) %>%
@@ -218,7 +219,6 @@ im <- df %>%
   mutate(gene = factor(gene, levels = df_genes$gene),
          direction = factor(direction, levels = names(colors))) %>%
   mutate(y_position = group_indices(., gene))
-
 ggplot(im,
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
   facet_wrap(~ direction + dataset, ncol = length(reads),

@@ -60,6 +60,7 @@ suppressPackageStartupMessages({
 prefix <- "/share/Luke/alignments/bam"
 files_bam <- Sys.glob(file.path(prefix,
                                 c("AS*rep_DmHg_sorted.bam",
+                                  "M0*rep_DmHg_sorted.bam",
                                   "HeLa-*-M0-20180423-pool_DmHg_sorted.bam")))
 genes_unstranded <- genes
 strand(genes_unstranded) <- "*"
@@ -216,7 +217,7 @@ im <- df %>%
   mutate(y_position = group_indices(., gene))
 ggplot(im,
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
-  facet_wrap(~ direction + dataset) +
+  facet_wrap(~ direction + dataset, ncol = length(reads)) +
   geom_raster() +
   scale_fill_manual(values = colors, breaks = names(colors)) +
   scale_y_reverse() +
@@ -235,11 +236,11 @@ arr_df <- im %>%
   dplyr::select(dataset, direction, x_position, y_position, alpha) %>%
   arrange(dataset, desc(direction), y_position, x_position)
 arr_2ch <- array(arr_df %>% pull(alpha),
-              dim = c(10, 100, 2, 3),
+               dim = c(10, 100, length(colors), length(reads)),
                dimnames = list(seq(-250, 2000, 250),
                                1:100,
                                c("sense", "antisense"),
-                               c("AS", "DMSO", "Flavo")))
+                               c("AS", "DMSO", "Flavo", "M0")))
 ## Insert the green channel by making a copy.
 dimnames <- dimnames(arr_2ch)
 dimnames[[3]] <- c("sense", "blank", "antisense")
@@ -254,6 +255,6 @@ image <- Image(arr, colormode = "Color")
 ## Interactive
 # display(image)
 
-display(image, method = "raster", all = TRUE, nx = 3,
+display(image, method = "raster", all = TRUE, nx = length(reads),
         interpolate = FALSE, spacing = 0.05)
 ```

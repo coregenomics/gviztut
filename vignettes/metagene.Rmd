@@ -190,7 +190,7 @@ ggplot(quantiles, aes(x_position, color = direction, group= direction)) +
 
 # Plot heatmap with ggplot
 
-```{r Plot ggplot heatmap, fig.height = 4}
+```{r Plot ggplot heatmap, fig.height = 8}
 im_gamma <- 2
 width_big <- 250
 im <- df %>%
@@ -209,16 +209,14 @@ im <- df %>%
   ## Increase gamma.
   mutate(alpha = alpha ^ (1 / im_gamma)) %>%
   arrange(desc(count)) %>%
-  ## Convert gene to a factor to sort by highly expressed gene first.
-  mutate(gene = factor(gene, levels = df_genes$gene)) %>%
+  ## Convert to factors to sort genes by highly expressed gene first,
+  ## and direction by sense strand first.
+  mutate(gene = factor(gene, levels = df_genes$gene),
+         direction = factor(direction, levels = names(colors))) %>%
   mutate(y_position = group_indices(., gene))
-  ## Nudge x and y levels for better visual separation.
-  # mutate(y_position = ifelse(direction == "sense",
-  #                            y_position + 0.25,
-  #                            y_position - 0.25))
-ggplot(im %>% filter(direction == "sense"),
+ggplot(im,
        aes(x_position, y_position, alpha = alpha, fill = direction)) +
-  facet_wrap(~ dataset) +
+  facet_wrap(~ direction + dataset) +
   geom_raster() +
   scale_fill_manual(values = colors, breaks = names(colors)) +
   scale_y_reverse() +

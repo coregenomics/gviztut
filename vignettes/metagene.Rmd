@@ -40,7 +40,7 @@ cache(genes_all <- genes(makeTxDbFromGRanges(gencode)))
 ## Find active genes by overlapping gene start single base with dREG
 ## stringent regions.
 genes <- genes_all[promoters(genes_all,
-                             upstream = 0, downstream = 0) %over% dreg]
+                             upstream = 0, downstream = 1) %over% dreg]
 ## Extract 2500 bp region of the gene for metagene map
 upstream <- 500
 downstream <- 2000
